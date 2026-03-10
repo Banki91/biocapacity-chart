@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ecological Deficit</title>
+<style>
+
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --red: #c0392b;
+    --red-bright: #e74c3c;
+    --red-glow: rgba(231, 76, 60, 0.4);
+    --green: #1a6b3c;
+    --green-bright: #27ae60;
+    --green-glow: rgba(39, 174, 96, 0.3);
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --text: #e8e0d0;
+    --muted: #666;
+    --grid: rgba(255,255,255,0.04);
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Courier New', Courier, monospace;
+    margin: 0;
+    padding: 0;
+  }
+
+  .container {
+    width: 100%;
+  }
+
+  .chart-wrap {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 2px;
+    padding: 14px 14px 36px 48px;
+  }
+
+  svg {
+    width: 100%;
+    overflow: visible;
+    display: block;
+  }
+
+  .year-badge {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    font-family: 'Arial Black', 'Arial Bold', Arial, sans-serif;
+    font-size: clamp(36px, 6vw, 60px);
+    color: rgba(255,255,255,0.06);
+    line-height: 1;
+    pointer-events: none;
+    transition: color 0.3s;
+    letter-spacing: 0.04em;
+  }
+
+  .year-badge.danger {
+    color: rgba(192, 57, 43, 0.15);
+  }
+
+  .legend {
+    display: flex;
+    gap: 16px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .legend-dot {
+    width: 12px;
+    height: 3px;
+    border-radius: 1px;
+  }
+
+  .legend-dot.consumption { background: var(--red-bright); }
+  .legend-dot.biocapacity { background: var(--green-bright); }
+  .legend-dot.deficit {
+    background: linear-gradient(90deg, var(--red-bright), var(--red));
+    opacity: 0.7;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 10px;
+  }
+
+  .play-btn {
+    background: none;
+    border: 1px solid rgba(255,255,255,0.15);
+    color: var(--text);
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 8px 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    border-radius: 1px;
+  }
+
+  .play-btn:hover {
+    border-color: var(--red-bright);
+    color: var(--red-bright);
+  }
+
+  .scrubber {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 2px;
+    background: rgba(255,255,255,0.1);
+    border-radius: 1px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .scrubber::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--red-bright);
+    border: 2px solid var(--bg);
+    cursor: pointer;
+    box-shadow: 0 0 8px var(--red-glow);
+  }
+
+  .stat-bar {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+
+  .stat {
+    flex: 1;
+    min-width: 100px;
+    padding: 8px 10px;
+    border: 1px solid rgba(255,255,255,0.06);
+    background: rgba(255,255,255,0.02);
+  }
+
+  .stat-label {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .stat-value {
+    font-family: 'Arial Black', 'Arial Bold', Arial, sans-serif;
+    font-size: 22px;
+    letter-spacing: 0.05em;
+    line-height: 1;
+  }
+
+  .stat-value.red { color: var(--red-bright); }
+  .stat-value.green { color: var(--green-bright); }
+  .stat-value.warn { color: #f39c12; }
+
+  .annotation {
+    font-size: 9px;
+    font-family: 'Courier New', Courier, monospace;
+    fill: rgba(255,255,255,0.4);
+  }
+
+  .source {
+    font-size: 9px;
+    color: var(--muted);
+    margin-top: 12px;
+    letter-spacing: 0.05em;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="chart-wrap">
+    <div class="year-badge" id="yearBadge">1961</div>
+    <svg id="chart" viewBox="0 0 820 300" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+
+  <div class="controls">
+    <button class="play-btn" id="playBtn">▶ PLAY</button>
+    <input type="range" class="scrubber" id="scrubber" min="0" max="61" value="0">
+  </div>
+
+  <div class="stat-bar">
+    <div class="stat">
+      <div class="stat-label">Consumption</div>
+      <div class="stat-value red" id="statConsumption">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Biocapacity</div>
+      <div class="stat-value green" id="statBio">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Deficit</div>
+      <div class="stat-value warn" id="statDeficit">—</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Earths Required</div>
+      <div class="stat-value red" id="statEarths">—</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const years = [1961,1962,1963,1964,1965,1966,1967,1968,1969,1970,1971,1972,1973,1974,1975,1976,1977,1978,1979,1980,1981,1982,1983,1984,1985,1986,1987,1988,1989,1990,1991,1992,1993,1994,1995,1996,1997,1998,1999,2000,2001,2002,2003,2004,2005,2006,2007,2008,2009,2010,2011,2012,2013,2014,2015,2016,2017,2018,2019,2020,2021,2022];
+const consumption = [2.352167391,2.337752121,2.297275206,2.267664269,2.261534682,2.3577563,2.475716738,2.523232153,2.550019949,2.74819779,2.757284331,2.672220885,2.840676084,2.796142129,2.770194154,2.793209812,2.779554343,2.819352089,2.85874451,2.674030083,2.615561875,2.508830397,2.439520137,2.560830789,2.602632553,2.586241994,2.592087577,2.659671716,2.671773246,2.61513576,2.530497234,2.446775506,2.429361067,2.490155619,2.51398113,2.549368173,2.509039267,2.480624769,2.555535607,2.60401918,2.622958872,2.534034987,2.560494983,2.660782635,2.682986822,2.699454453,2.767289416,2.758897988,2.635618144,2.759842602,2.797817099,2.75826479,2.779941566,2.733532685,2.67448604,2.624589165,2.677176301,2.680854231,2.638987557,2.466229076,2.591505798,2.581639631];
+const biocapacity = [3.177055091,3.135792185,3.067093676,3.01628424,2.958366595,2.925834915,2.879939808,2.839259729,2.782249143,2.741520709,2.704950441,2.639881417,2.617803061,2.556102623,2.510767984,2.485109705,2.442038773,2.434623323,2.382533806,2.342020033,2.320245585,2.300628928,2.255036438,2.248168439,2.215625088,2.183757741,2.149694373,2.10320273,2.092253146,2.080727778,2.029275821,2.028279398,1.990173469,1.971423612,1.937004346,1.935575254,1.915859737,1.899014817,1.880479586,1.852448107,1.836390805,1.813261277,1.787775713,1.787229729,1.755069252,1.738790003,1.720345573,1.72131313,1.69635779,1.677375753,1.667759377,1.633235064,1.634764686,1.621038269,1.601535068,1.588741162,1.584972644,1.560247716,1.550574591,1.534777224,1.522151429,1.510215369];
+
+const W = 820, H = 220;
+const PAD = { top: 16, right: 16, bottom: 28, left: 0 };
+const chartW = W - PAD.left - PAD.right;
+const chartH = H - PAD.top - PAD.bottom;
+
+const minY = 0, maxY = 3.4;
+const n = years.length;
+
+function xPos(i) { return PAD.left + (i / (n - 1)) * chartW; }
+function yPos(v) { return PAD.top + chartH - ((v - minY) / (maxY - minY)) * chartH; }
+
+const svg = document.getElementById('chart');
+
+function mkEl(tag, attrs = {}) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+}
+
+// Grid lines
+const gridVals = [0.5, 1.0, 1.5, 2.0, 2.5, 3.0];
+gridVals.forEach(v => {
+  const y = yPos(v);
+  svg.appendChild(mkEl('line', { x1: PAD.left, y1: y, x2: W - PAD.right, y2: y, stroke: 'rgba(255,255,255,0.05)', 'stroke-width': 1 }));
+  const label = mkEl('text', { x: PAD.left - 6, y: y + 4, 'text-anchor': 'end', fill: 'rgba(255,255,255,0.25)', 'font-family': 'Courier New, monospace', 'font-size': '9' });
+  label.textContent = v.toFixed(1);
+  svg.appendChild(label);
+});
+
+// Year labels
+[1961, 1970, 1980, 1990, 2000, 2010, 2022].forEach(yr => {
+  const i = years.indexOf(yr);
+  if (i === -1) return;
+  const x = xPos(i);
+  const label = mkEl('text', { x, y: H - 6, 'text-anchor': 'middle', fill: 'rgba(255,255,255,0.2)', 'font-family': 'Courier New, monospace', 'font-size': '9' });
+  label.textContent = yr;
+  svg.appendChild(label);
+});
+
+// Crossover annotation line (1970)
+const crossI = 9; // 1970
+const crossX = xPos(crossI);
+const annLine = mkEl('line', { x1: crossX, y1: PAD.top, x2: crossX, y2: H - PAD.bottom, stroke: 'rgba(231,76,60,0.3)', 'stroke-width': 1, 'stroke-dasharray': '3,3' });
+svg.appendChild(annLine);
+const annText = mkEl('text', { x: crossX + 4, y: PAD.top + 12, fill: 'rgba(231,76,60,0.5)', 'font-family': 'Courier New, monospace', 'font-size': '8' });
+annText.textContent = '1970: DEFICIT BEGINS';
+svg.appendChild(annText);
+
+// Defs for gradient
+const defs = mkEl('defs');
+
+const defGrad = mkEl('linearGradient', { id: 'deficitGrad', x1: '0', y1: '0', x2: '0', y2: '1' });
+defGrad.appendChild(mkEl('stop', { offset: '0%', 'stop-color': '#e74c3c', 'stop-opacity': '0.55' }));
+defGrad.appendChild(mkEl('stop', { offset: '100%', 'stop-color': '#c0392b', 'stop-opacity': '0.15' }));
+defs.appendChild(defGrad);
+
+const bioGrad = mkEl('linearGradient', { id: 'bioGrad', x1: '0', y1: '0', x2: '0', y2: '1' });
+bioGrad.appendChild(mkEl('stop', { offset: '0%', 'stop-color': '#27ae60', 'stop-opacity': '0.25' }));
+bioGrad.appendChild(mkEl('stop', { offset: '100%', 'stop-color': '#1a6b3c', 'stop-opacity': '0.05' }));
+defs.appendChild(bioGrad);
+
+// Clip path for animation
+const clip = mkEl('clipPath', { id: 'revealClip' });
+const clipRect = mkEl('rect', { x: 0, y: 0, width: 0, height: H });
+clip.appendChild(clipRect);
+defs.appendChild(clip);
+svg.appendChild(defs);
+
+// Build path strings
+function buildAreaPath(dataArr, baseline) {
+  let d = `M ${xPos(0)} ${yPos(baseline)}`;
+  d += ` L ${xPos(0)} ${yPos(dataArr[0])}`;
+  for (let i = 1; i < n; i++) d += ` L ${xPos(i)} ${yPos(dataArr[i])}`;
+  d += ` L ${xPos(n-1)} ${yPos(baseline)}`;
+  d += ' Z';
+  return d;
+}
+
+function buildLinePath(dataArr) {
+  let d = `M ${xPos(0)} ${yPos(dataArr[0])}`;
+  for (let i = 1; i < n; i++) d += ` L ${xPos(i)} ${yPos(dataArr[i])}`;
+  return d;
+}
+
+// Biocapacity area (full, static green)
+const bioArea = mkEl('path', { d: buildAreaPath(biocapacity, 0), fill: 'url(#bioGrad)', 'clip-path': 'url(#revealClip)' });
+svg.appendChild(bioArea);
+
+// Deficit area (between consumption and biocapacity, where consumption > bio)
+// Build deficit fill path
+function buildDeficitPath() {
+  // Only fill where consumption > biocapacity
+  let d = '';
+  let inDeficit = false;
+  for (let i = 0; i < n; i++) {
+    if (consumption[i] > biocapacity[i]) {
+      if (!inDeficit) {
+        // interpolate crossover
+        if (i > 0) {
+          const prev = i - 1;
+          const t = (biocapacity[prev] - consumption[prev]) / ((consumption[i] - biocapacity[i]) - (consumption[prev] - biocapacity[prev]));
+          const cx = xPos(prev) + t * (xPos(i) - xPos(prev));
+          const cy = yPos(biocapacity[prev] + t * (biocapacity[i] - biocapacity[prev]));
+          d += `M ${cx} ${cy}`;
+        } else {
+          d += `M ${xPos(i)} ${yPos(consumption[i])}`;
+        }
+        inDeficit = true;
+      }
+      d += ` L ${xPos(i)} ${yPos(consumption[i])}`;
+    } else {
+      if (inDeficit) {
+        const prev = i - 1;
+        const t = (biocapacity[prev] - consumption[prev]) / ((consumption[i] - biocapacity[i]) - (consumption[prev] - biocapacity[prev]));
+        const cx = xPos(prev) + t * (xPos(i) - xPos(prev));
+        const cy = yPos(biocapacity[prev] + t * (biocapacity[i] - biocapacity[prev]));
+        d += ` L ${cx} ${cy}`;
+        inDeficit = false;
+        d += ' Z';
+      }
+    }
+  }
+  if (inDeficit) {
+    // close back along biocapacity
+    for (let i = n - 1; i >= 0; i--) {
+      if (consumption[i] > biocapacity[i]) d += ` L ${xPos(i)} ${yPos(biocapacity[i])}`;
+      else break;
+    }
+    d += ' Z';
+  }
+  return d;
+}
+
+const deficitArea = mkEl('path', { d: buildDeficitPath(), fill: 'url(#deficitGrad)', 'clip-path': 'url(#revealClip)' });
+svg.appendChild(deficitArea);
+
+// Consumption line
+const consLine = mkEl('path', { d: buildLinePath(consumption), fill: 'none', stroke: '#e74c3c', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'clip-path': 'url(#revealClip)' });
+svg.appendChild(consLine);
+
+// Biocapacity line
+const bioLine = mkEl('path', { d: buildLinePath(biocapacity), fill: 'none', stroke: '#27ae60', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'clip-path': 'url(#revealClip)' });
+svg.appendChild(bioLine);
+
+// Moving cursor dot (consumption)
+const cursorDotC = mkEl('circle', { r: '4', fill: '#e74c3c', stroke: '#0a0a0a', 'stroke-width': '2' });
+svg.appendChild(cursorDotC);
+const cursorDotB = mkEl('circle', { r: '4', fill: '#27ae60', stroke: '#0a0a0a', 'stroke-width': '2' });
+svg.appendChild(cursorDotB);
+
+// Vertical cursor line
+const cursorLine = mkEl('line', { y1: PAD.top, y2: H - PAD.bottom, stroke: 'rgba(255,255,255,0.12)', 'stroke-width': 1 });
+svg.appendChild(cursorLine);
+
+// Animation state
+let currentFrame = 0;
+let animating = false;
+let raf = null;
+let speed = 1;
+
+function setFrame(i) {
+  i = Math.max(0, Math.min(n - 1, i));
+  currentFrame = i;
+  const progress = (i / (n - 1));
+  const revealX = PAD.left + progress * chartW + 20;
+  clipRect.setAttribute('width', revealX);
+
+  const cx = xPos(i);
+  cursorLine.setAttribute('x1', cx);
+  cursorLine.setAttribute('x2', cx);
+  cursorDotC.setAttribute('cx', cx);
+  cursorDotC.setAttribute('cy', yPos(consumption[i]));
+  cursorDotB.setAttribute('cx', cx);
+  cursorDotB.setAttribute('cy', yPos(biocapacity[i]));
+
+  document.getElementById('yearBadge').textContent = years[i];
+  document.getElementById('yearBadge').classList.toggle('danger', consumption[i] > biocapacity[i]);
+  document.getElementById('scrubber').value = i;
+
+  const c = consumption[i], b = biocapacity[i];
+  const deficit = c > b ? (c - b).toFixed(3) : '—';
+  document.getElementById('statConsumption').textContent = c.toFixed(2) + ' gha';
+  document.getElementById('statBio').textContent = b.toFixed(2) + ' gha';
+  document.getElementById('statDeficit').textContent = c > b ? '+' + deficit + ' gha' : 'None';
+  document.getElementById('statEarths').textContent = (c / b).toFixed(2) + '×';
+}
+
+let lastTime = null;
+const FRAME_DURATION = 80; // ms per data point
+let accumulator = 0;
+
+function animate(ts) {
+  if (!lastTime) lastTime = ts;
+  accumulator += ts - lastTime;
+  lastTime = ts;
+  if (accumulator >= FRAME_DURATION) {
+    accumulator -= FRAME_DURATION;
+    if (currentFrame < n - 1) {
+      setFrame(currentFrame + 1);
+    } else {
+      animating = false;
+      document.getElementById('playBtn').textContent = '↺ REPLAY';
+      return;
+    }
+  }
+  if (animating) raf = requestAnimationFrame(animate);
+}
+
+function play() {
+  if (currentFrame >= n - 1) setFrame(0);
+  animating = true;
+  lastTime = null;
+  accumulator = 0;
+  document.getElementById('playBtn').textContent = '■ STOP';
+  raf = requestAnimationFrame(animate);
+}
+
+function stop() {
+  animating = false;
+  cancelAnimationFrame(raf);
+  document.getElementById('playBtn').textContent = '▶ PLAY';
+}
+
+document.getElementById('playBtn').addEventListener('click', () => {
+  if (animating) stop();
+  else play();
+});
+
+document.getElementById('scrubber').addEventListener('input', e => {
+  stop();
+  setFrame(parseInt(e.target.value));
+});
+
+setFrame(0);
+
+// Legend
+const legend = document.createElement('div');
+legend.className = 'legend';
+legend.innerHTML = `
+  <div class="legend-item"><div class="legend-dot consumption"></div>Consumption (gha/capita)</div>
+  <div class="legend-item"><div class="legend-dot biocapacity"></div>Biocapacity (gha/capita)</div>
+  <div class="legend-item"><div class="legend-dot deficit"></div>Ecological Deficit Zone</div>
+`;
+document.querySelector('.chart-wrap').after(legend);
+</script>
+</body>
+</html>
